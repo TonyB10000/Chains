@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chains</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --board-scale: 1;
+        }
+        body { font-family: 'Inter', sans-serif; }
+        .die-face { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); width: 100%; height: 100%; padding: calc(4px * var(--board-scale)); }
+        .dot { 
+            width: calc(6px * var(--board-scale)); 
+            height: calc(6px * var(--board-scale)); 
+            border-radius: 50%; 
+            align-self: center; 
+            justify-self: center; 
+        }
+        
+        .die-white .dot, .die-grey .dot { background-color: #111; }
+        .die-black .dot { background-color: #f8f8f8; }
+        
+        .face-1 .dot:nth-child(1) { grid-area: 2 / 2; }
+        .face-2 .dot:nth-child(1) { grid-area: 1 / 1; } .face-2 .dot:nth-child(2) { grid-area: 3 / 3; }
+        .face-3 .dot:nth-child(1) { grid-area: 1 / 1; } .face-3 .dot:nth-child(2) { grid-area: 2 / 2; } .face-3 .dot:nth-child(3) { grid-area: 3 / 3; }
+        .face-4 .dot:nth-child(1) { grid-area: 1 / 1; } .face-4 .dot:nth-child(2) { grid-area: 1 / 3; } .face-4 .dot:nth-child(3) { grid-area: 3 / 1; } .face-4 .dot:nth-child(4) { grid-area: 3 / 3; }
+        .face-5 .dot:nth-child(1) { grid-area: 1 / 1; } .face-5 .dot:nth-child(2) { grid-area: 1 / 3; } .face-5 .dot:nth-child(3) { grid-area: 2 / 2; } .face-5 .dot:nth-child(4) { grid-area: 3 / 1; } .face-5 .dot:nth-child(5) { grid-area: 3 / 3; }
+        .face-6 .dot:nth-child(1) { grid-area: 1 / 1; } .face-6 .dot:nth-child(2) { grid-area: 1 / 3; } .face-6 .dot:nth-child(3) { grid-area: 2 / 1; } .face-6 .dot:nth-child(4) { grid-area: 2 / 3; } .face-6 .dot:nth-child(5) { grid-area: 3 / 1; } .face-6 .dot:nth-child(6) { grid-area: 3 / 3; }
+
+        .die { 
+            width: calc(2.5rem * var(--board-scale)); 
+            height: calc(2.5rem * var(--board-scale)); 
+            transition: all 0.2s ease-in-out; 
+            border-radius: calc(0.5rem * var(--board-scale));
+        }
+        .die-white { background-color: #f0f0f0; border: 2px solid #444; }
+        .die-black { background-color: #333; border: 2px solid #ccc; }
+        .die-grey { background-color: #a16207; border: 2px solid #f0f0f0; }
+        
+        /* State-based styling */
+        .selected-roll { transform: scale(1.1); box-shadow: 0 0 15px #fef08a; }
+        .in-play-die > .die { box-shadow: 0 0 15px 3px #ef4444; transform: scale(1.05); border: 2px solid #f87171; }
+        .power-target > .die { box-shadow: 0 0 15px 3px #fef08a; transform: scale(1.05); border: 2px solid #fde047; }
+        .in-chain > .die { box-shadow: 0 0 15px 3px #c084fc; }
+
+        /* Move indicators */
+        .move-indicator-wrapper { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; z-index: 10; }
+        .valid-move-indicator { background-color: rgba(103, 232, 249, 0.4); border-radius: 50%; }
+        .capture-move-indicator { background-color: rgba(248, 113, 113, 0.5); border: 2px solid #ef4444; border-radius: 10px; }
+        .move-indicator { width: 80%; height: 80%; cursor: pointer; }
+    </style>
+</head>
+<body class="bg-gray-800 text-white flex items-center justify-center min-h-screen p-4">
+
+<!-- New Game Modal (Initially visible) -->
+<div id="new-game-modal" class="bg-gray-900 border-4 border-yellow-400 rounded-2xl p-10 shadow-2xl text-center max-w-xl">
+    <h1 class="text-5xl font-bold text-yellow-300 mb-6">CHAINS</h1>
+    <div class="text-left text-gray-300 space-y-4 mb-8">
+        <p>Chains is a board game invented by Tony Berard.</p>
+        <p>
+            Please get a free account at 
+            <a href="https://patreon.com/boardgamesandcards" target="_blank" class="text-blue-400 hover:underline">patreon.com/boardgamesandcards</a> 
+            to see many of our articles on our wonderful games.
+        </p>
+        <p>
+            We do need financial support to pay for professional services to upgrade our website 
+            <a href="https://fightchess.com" target="_blank" class="text-blue-400 hover:underline">https://fightchess.com</a> 
+            to world-class level for members.
+        </p>
+        <p>If you support our efforts in truly modernizing board game competitions, please join our patreon and consider contributing. Thank you.</p>
+    </div>
+    <div class="flex justify-center gap-4">
+        <button id="start-game-button" class="px-8 py-4 bg-blue-600 hover:bg-blue-700 rounded-lg font-bold text-xl transition-transform transform hover:scale-105">Start Game</button>
+        <button id="rules-button" class="px-8 py-4 bg-gray-600 hover:bg-gray-700 rounded-lg font-bold text-xl transition-transform transform hover:scale-105">View Rules</button>
+    </div>
+</div>
+
+<!-- Rules Modal -->
+<div id="rules-modal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
+    <div class="bg-gray-800 border-2 border-yellow-400 rounded-lg p-8 shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col">
+        <h2 class="text-3xl font-bold text-yellow-300 mb-4 text-center flex-shrink-0">Game Rules</h2>
+        <div class="text-gray-300 space-y-4 overflow-y-auto pr-4 text-left">
+            <h3 class="text-2xl font-semibold text-yellow-200">Objective</h3>
+            <p>Be the first player to create a continuous chain of your dice along with any number of the grey dice, connecting your side of the board (your home rank) to your opponent’s side. Dice are connected if they are adjacent diagonally or orthogonally.</p>
+            
+            <h3 class="text-2xl font-semibold text-yellow-200">Setup</h3>
+            <ul class="list-disc list-inside space-y-2">
+                <li><strong class="text-gray-100">Board:</strong> An 8x8 grid.</li>
+                <li><strong class="text-gray-100">Dice:</strong> Each player has 32 dice (White or Black) in their "boneyard".</li>
+                <li><strong class="text-gray-100">Grey Dice:</strong> Four Grey dice start on the center squares (D4, D5, E4, E5), each showing a "1". These dice belong to both players, can be used by both, and never leave the board.</li>
+            </ul>
+
+            <h3 class="text-2xl font-semibold text-yellow-200">Gameplay</h3>
+            <ul class="list-disc list-inside space-y-2">
+                <li><strong class="text-gray-100">Turns:</strong> White's first turn is restricted to just one die. When the die is placed, it becomes the in play die. See below for the abilities of an in play die. All subsequent turns use two dice.</li>
+                <li><strong class="text-gray-100">Rolling and Placing:</strong> On your turn, roll your dice. You may place one or both onto any empty square on your home rank (your "port"). Placing a die costs one point from its rolled value (a rolled 5 becomes a 4 on the board). A die must have a value of at least 2 to be placed. The die you just placed is now the "in-play" die.</li>
+            </ul>
+
+            <h3 class="text-2xl font-semibold text-yellow-200">Die Actions</h3>
+            <p>Only the "in-play" die (the one most recently placed) can perform actions.</p>
+            <ul class="list-disc list-inside space-y-2">
+                <li><strong class="text-gray-100">Movement:</strong> The in-play die can move one square in any direction, reducing its value by one.</li>
+                <li><strong class="text-gray-100">Power Transfer:</strong> The in-play die can transfer its value to another die in a connected chain (including Grey dice). This allows for two powerful actions:
+                    <ul class="list-disc list-inside ml-6 mt-2">
+                        <li><strong>Increase Value:</strong> Increase the value of a target die in the chain. The cost is equal to the amount increased (e.g., increasing a die by 2 costs the in-play die 2 pips). A die cannot exceed 6.</li>
+                        <li><strong>Move Target:</strong> Move a target die in the chain in a single straight line. The cost is equal to the number of squares moved.</li>
+                    </ul>
+                </li>
+                 <li><strong class="text-gray-100">Last Breath:</strong> An in-play die with a value of 1 may still perform a Power Transfer. This is a "last breath" action. Doing so costs 1 value, reducing the die's value to 0, which causes it to <strong>perish</strong> and be permanently removed from the game.</li>
+            </ul>
+             <h3 class="text-2xl font-semibold text-yellow-200">On-Screen Indicators</h3>
+            <p>To help you play, dice will be highlighted with colored borders at key moments:</p>
+            <ul class="list-disc list-inside space-y-2">
+                <li><strong class="text-red-400">Red Border:</strong> Indicates the <strong>in-play</strong> die. This is the die that has just been placed and is the only one that can perform actions. A die can only be "in-play" once per turn, immediately after it is placed. If you place a second die, it becomes the new in-play die.</li>
+                <li><strong class="text-yellow-400">Yellow Border:</strong> Indicates the <strong>power target</strong> die. After initiating a power transfer, you select another die in the same chain as the target. This yellow-bordered die is the one that will receive the power (either by increasing its value or by being moved).</li>
+            </ul>
+
+            <h3 class="text-2xl font-semibold text-yellow-200">Capturing</h3>
+             <ul class="list-disc list-inside space-y-2">
+                <li>If a die moves onto a square occupied by an opponent’s die of equal or lower value, the opponent's die is captured and returned to their boneyard.</li>
+                <li>Grey dice cannot be captured, but they can be used to capture your opponent's dice.</li>
+                <li>A die with a value of 6 can only be captured by another die with a value of 6 (which can only happen via a Power Transfer move).</li>
+            </ul>
+
+        </div>
+        <div class="mt-6 text-center flex-shrink-0">
+            <button id="close-rules-button" class="px-8 py-3 bg-blue-600 hover:bg-blue-700 rounded-lg font-bold">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Game Record Modal -->
+<div id="game-record-modal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
+    <div class="bg-gray-800 border-2 border-yellow-400 rounded-lg p-8 shadow-2xl max-w-xl w-full flex flex-col">
+        <h2 class="text-3xl font-bold text-yellow-300 mb-4 text-center">Game Record</h2>
+        <textarea id="game-record-text" readonly class="w-full h-80 bg-gray-900 text-gray-200 p-4 rounded-lg font-mono resize-none border border-gray-600"></textarea>
+        <div class="mt-6 text-center">
+            <button id="close-record-button" class="px-8 py-3 bg-blue-600 hover:bg-blue-700 rounded-lg font-bold">Close</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- Main Game Container (Initially hidden) -->
+<div id="game-container" class="hidden flex flex-row items-start relative">
+    <div class="flex flex-col items-center">
+        <!-- Board and labels container -->
+        <div id="board-area" class="grid grid-cols-[calc(30px*var(--board-scale))_1fr] grid-rows-[1fr_calc(30px*var(--board-scale))] gap-2">
+            <div id="rank-labels" class="grid grid-rows-8 text-center text-lg font-semibold text-gray-400"></div>
+            <div id="file-labels" class="grid grid-cols-8 text-center text-lg font-semibold text-gray-400 col-start-2"></div>
+            <div id="board" class="grid grid-cols-8 border-4 border-gray-900 shadow-2xl row-start-1 col-start-2"></div>
+        </div>
+        <!-- UI Control Sliders -->
+        <div id="ui-controls" class="bg-gray-900 p-4 rounded-2xl mt-4 space-y-4 w-full max-w-md">
+            <div class="text-center font-semibold text-lg text-yellow-300">UI Controls</div>
+            <div>
+                <label for="board-size-slider" class="block text-sm font-medium text-gray-400">Board Size</label>
+                <input id="board-size-slider" type="range" min="1" max="10" value="4" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+            </div>
+            <div>
+                <label for="board-color-slider" class="block text-sm font-medium text-gray-400">Board Color</label>
+                <input id="board-color-slider" type="range" min="0" max="6" value="3" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+            </div>
+            <div>
+                <label for="panel-size-slider" class="block text-sm font-medium text-gray-400">Panel Size</label>
+                <input id="panel-size-slider" type="range" min="1" max="10" value="5" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+            </div>
+        </div>
+    </div>
+    <!-- Info Panel -->
+    <div id="info-panel" class="w-80 flex-shrink-0 bg-gray-900 p-4 rounded-2xl shadow-lg flex flex-col gap-2 transition-transform duration-300 ease-in-out origin-top-left">
+        <h1 class="text-3xl font-bold text-center text-yellow-300">CHAINS</h1>
+        <div id="top-player-panel" class="p-4 rounded-lg border-2 border-gray-700 transition-all"></div>
+        <div id="message-box" class="text-center font-semibold text-lg bg-gray-700 p-4 rounded-lg min-h-[64px] flex items-center justify-center"></div>
+        <div id="work-score-panel" class="bg-gray-700 p-3 rounded-lg text-center"></div>
+        <div id="action-panel" class="hidden bg-gray-800 p-3 rounded-lg"></div>
+        <div id="rolled-dice-area" class="bg-gray-800 p-3 rounded-lg min-h-24"></div>
+        <div class="controls flex flex-col gap-2">
+            <button id="roll-button" class="w-full py-3 text-lg font-bold bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:bg-gray-600">Roll Dice</button>
+            <button id="end-turn-button" class="w-full py-3 text-lg font-bold bg-red-600 hover:bg-red-700 rounded-lg transition disabled:bg-gray-600">End Turn</button>
+            <button id="new-game-button" class="w-full py-3 text-lg font-bold bg-gray-500 hover:bg-gray-600 rounded-lg transition">New Game</button>
+        </div>
+        <div id="bottom-player-panel" class="p-4 rounded-lg border-2 border-gray-700 transition-all"></div>
+    </div>
+</div>
+
+<!-- Confirmation Modal -->
+<div id="confirmation-modal" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50">
+    <div class="bg-gray-800 border-2 border-yellow-400 rounded-lg p-8 shadow-2xl text-center max-w-sm">
+        <h3 class="text-2xl font-bold text-yellow-300 mb-4">Last Breath!</h3>
+        <p id="confirmation-message" class="text-lg mb-6">This action will cause your die to perish and be permanently removed from the game. Are you sure?</p>
+        <div class="flex justify-center gap-4">
+            <button id="confirm-ok" class="px-8 py-3 bg-green-600 hover:bg-green-700 rounded-lg font-bold">Proceed</button>
+            <button id="confirm-cancel" class="px-8 py-3 bg-red-600 hover:bg-red-700 rounded-lg font-bold">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // --- STATIC DOM ELEMENTS (Always exist) ---
+    const staticDom = {
+        newGameModal: document.getElementById('new-game-modal'),
+        startGameButton: document.getElementById('start-game-button'),
+        rulesButton: document.getElementById('rules-button'),
+        rulesModal: document.getElementById('rules-modal'),
+        closeRulesButton: document.getElementById('close-rules-button'),
+        gameRecordModal: document.getElementById('game-record-modal'),
+        gameRecordText: document.getElementById('game-record-text'),
+        closeRecordButton: document.getElementById('close-record-button'),
+        gameContainer: document.getElementById('game-container'),
+        confirmationModal: document.getElementById('confirmation-modal'),
+        confirmationMessage: document.getElementById('confirmation-message'),
+        confirmOk: document.getElementById('confirm-ok'),
+        confirmCancel: document.getElementById('confirm-cancel'),
+    };
+
+    // --- DYNAMIC DOM ELEMENTS (Cached during game init) ---
+    let dom = {};
+
+    // --- GAME STATE ---
+    let state = {};
+    
+    // --- UI CONFIG ---
+    let uiConfig = {
+        colorTheme: 'emerald',
+        colorThemes: [
+            { name: 'red', light: 'bg-red-200', dark: 'bg-red-500' },
+            { name: 'orange', light: 'bg-orange-200', dark: 'bg-orange-500' },
+            { name: 'yellow', light: 'bg-yellow-200', dark: 'bg-yellow-500' },
+            { name: 'emerald', light: 'bg-emerald-200', dark: 'bg-emerald-500' },
+            { name: 'blue', light: 'bg-blue-200', dark: 'bg-blue-500' },
+            { name: 'indigo', light: 'bg-indigo-200', dark: 'bg-indigo-500' },
+            { name: 'violet', light: 'bg-violet-200', dark: 'bg-violet-500' },
+        ]
+    };
+
+    // --- GAME STATE & CONFIG ---
+
+    function getInitialState() {
+        return {
+            board: Array(8).fill(null).map(() => Array(8).fill(null)),
+            currentPlayer: 'white',
+            turnNumber: 1,
+            boneyard: { white: 32, black: 32 },
+            perished: { white: 0, black: 0 },
+            rolledDice: [],
+            selectedRollIndex: -1,
+            inPlayDie: null,
+            powerTarget: null,
+            highlightedChain: [],
+            highlightedMoves: [],
+            showActionPanel: false,
+            status: 'rolling', // rolling, action, confirming_last_breath, power_select_target, power_select_move, power_select_increment, gameOver
+            confirmation: null,
+            winner: null,
+            // Game Record State
+            fullGameRecord: [],
+            currentTurnMoves: [],
+        };
+    }
+
+    // --- INITIALIZATION & SETUP ---
+
+    function initGame() {
+        // Hide modal, show game
+        staticDom.newGameModal.classList.add('hidden');
+        staticDom.gameContainer.classList.remove('hidden');
+        staticDom.gameContainer.classList.add('flex');
+
+        // Reset state
+        state = getInitialState();
+        state.status = 'rolling';
+
+        // Cache dynamic DOM elements
+        dom = {
+            board: document.getElementById('board'),
+            boardArea: document.getElementById('board-area'),
+            messageBox: document.getElementById('message-box'),
+            topPlayerPanel: document.getElementById('top-player-panel'),
+            bottomPlayerPanel: document.getElementById('bottom-player-panel'),
+            infoPanel: document.getElementById('info-panel'),
+            rollButton: document.getElementById('roll-button'),
+            endTurnButton: document.getElementById('end-turn-button'),
+            newGameButton: document.getElementById('new-game-button'),
+            actionPanel: document.getElementById('action-panel'),
+            rolledDiceContainer: document.getElementById('rolled-dice-area').querySelector('#rolled-dice-container'),
+            boardSizeSlider: document.getElementById('board-size-slider'),
+            boardColorSlider: document.getElementById('board-color-slider'),
+            panelSizeSlider: document.getElementById('panel-size-slider'),
+        };
+        
+        createBoardDOM();
+        placeInitialDice();
+        addGameEventListeners();
+        render();
+        updateMessage("White's turn. Roll your die.");
+    }
+
+    function createBoardDOM() {
+        // Create player info panels
+        dom.topPlayerPanel.innerHTML = ``;
+        dom.bottomPlayerPanel.innerHTML = ``;
+        
+        // Setup other panels
+        document.getElementById('work-score-panel').innerHTML = `<h4 class="text-lg font-bold text-gray-300 mb-1">Work Quantity</h4><div class="flex justify-around text-lg"><span>Q: <strong id="q-score">0</strong></span><span>P: <strong id="p-score">0</strong></span><span>G: <strong id="g-score">0</strong></span></div>`;
+        document.getElementById('rolled-dice-area').innerHTML = `<h4 class="text-center text-gray-400 mb-2">Rolled Dice</h4><div id="rolled-dice-container" class="flex justify-center items-center gap-4"></div>`;
+
+        // Re-cache elements created here
+        dom.qScore = document.getElementById('q-score');
+        dom.pScore = document.getElementById('p-score');
+        dom.gScore = document.getElementById('g-score');
+        dom.rolledDiceContainer = document.getElementById('rolled-dice-container');
+        
+        // Create board squares
+        dom.board.innerHTML = '';
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const square = document.createElement('div');
+                square.dataset.row = r;
+                square.dataset.col = c;
+                square.className = `w-[calc(3rem*var(--board-scale))] h-[calc(3rem*var(--board-scale))] flex items-center justify-center relative`;
+                dom.board.appendChild(square);
+            }
+        }
+    }
+
+    function placeInitialDice() {
+        state.board[4][3] = { player: 'grey', value: 1 }; // D4
+        state.board[3][3] = { player: 'grey', value: 1 }; // D5
+        state.board[4][4] = { player: 'grey', value: 1 }; // E4
+        state.board[3][4] = { player: 'grey', value: 1 }; // E5
+    }
+
+    // --- EVENT LISTENERS & HANDLERS ---
+
+    function addGameEventListeners() {
+        dom.rollButton.addEventListener('click', handleRollDice);
+        dom.endTurnButton.addEventListener('click', handleEndTurn);
+        dom.newGameButton.addEventListener('click', () => {
+            staticDom.gameContainer.classList.add('hidden');
+            staticDom.gameContainer.classList.remove('flex');
+            staticDom.newGameModal.classList.remove('hidden');
+            staticDom.gameRecordModal.classList.add('hidden');
+        });
+        dom.board.addEventListener('click', handleBoardClick);
+        dom.rolledDiceContainer.addEventListener('click', handleRolledDieClick);
+        dom.actionPanel.addEventListener('click', handleActionPanelClick);
+        
+        // UI Sliders
+        dom.boardSizeSlider.addEventListener('input', handleBoardSizeChange);
+        dom.boardColorSlider.addEventListener('input', handleBoardColorChange);
+        dom.panelSizeSlider.addEventListener('input', handlePanelSizeChange);
+    }
+
+    function handleBoardSizeChange(e) {
+        const value = parseInt(e.target.value); // 1 to 10
+        const scale = 0.75 + (value - 1) * (1.25 / 9);
+        document.documentElement.style.setProperty('--board-scale', scale);
+        requestAnimationFrame(adjustPanelHeight);
+    }
+
+    function handleBoardColorChange(e) {
+        const value = parseInt(e.target.value); // 0 to 6
+        uiConfig.colorTheme = uiConfig.colorThemes[value].name;
+        renderBoard();
+    }
+
+    function handlePanelSizeChange(e) {
+        const value = parseInt(e.target.value); // 1 to 10
+        const scale = 0.5 + (value - 1) * (1.0 / 9);
+        dom.infoPanel.style.transform = `scale(${scale})`;
+    }
+
+    function adjustPanelHeight() {
+        if (dom.boardArea && dom.infoPanel) {
+            const boardAreaHeight = dom.boardArea.offsetHeight;
+            dom.infoPanel.style.height = `${boardAreaHeight}px`;
+        }
+    }
+
+
+    function handleRollDice() {
+        if (state.status !== 'rolling') return;
+        
+        const numDice = (state.currentPlayer === 'white' && state.turnNumber === 1) ? 1 : 2;
+        const boneyard = state.boneyard[state.currentPlayer];
+        if (boneyard === 0) {
+            updateMessage("No dice in boneyard to roll.");
+            return;
+        }
+        state.rolledDice = Array.from({ length: Math.min(numDice, boneyard) }, () => Math.floor(Math.random() * 6) + 1);
+        state.status = 'action';
+        
+        updateMessage('Place a die or act with an existing die.');
+        render();
+    }
+    
+    function handleEndTurn() {
+        if (['rolling', 'gameOver', 'confirming_last_breath'].includes(state.status)) return;
+        
+        commitTurnToRecord();
+
+        if (checkForWin()) {
+            handleWin();
+            return;
+        }
+
+        state.currentPlayer = state.currentPlayer === 'white' ? 'black' : 'white';
+        if (state.currentPlayer === 'white') state.turnNumber++;
+        
+        state.status = 'rolling';
+        resetFullTurnState();
+        
+        updateMessage(`${state.currentPlayer.charAt(0).toUpperCase() + state.currentPlayer.slice(1)}'s turn. Roll your dice.`);
+        render();
+    }
+
+    function handleBoardClick(e) {
+        if (['gameOver', 'confirming_last_breath', 'rolling'].includes(state.status)) return;
+
+        const square = e.target.closest('[data-row]');
+        if (!square) return;
+
+        const isBlacksTurn = state.currentPlayer === 'black';
+        const domRow = parseInt(square.dataset.row);
+        const domCol = parseInt(square.dataset.col);
+
+        const row = isBlacksTurn ? 7 - domRow : domRow;
+        const col = isBlacksTurn ? 7 - domCol : domCol;
+
+        if (state.selectedRollIndex !== -1) {
+            handlePlaceDie(row, col);
+            return;
+        }
+
+        const clickedMove = state.highlightedMoves.find(m => m.row === row && m.col === col);
+        if (clickedMove) {
+            if (state.status === 'power_select_move') {
+                executePowerMove(state.inPlayDie, state.powerTarget, clickedMove);
+            } else {
+                executeMove(state.inPlayDie, clickedMove);
+            }
+            return;
+        }
+
+        if (state.status === 'power_select_target') {
+            const die = state.board[row][col];
+            if (die && state.highlightedChain.some(c => c.row === row && c.col === col)) {
+                if (state.inPlayDie && state.inPlayDie.row === row && state.inPlayDie.col === col) {
+                    partialResetAfterAction();
+                    updateMessage('Power transfer canceled. Select an action.');
+                    state.showActionPanel = true;
+                    render();
+                    return;
+                }
+                
+                state.powerTarget = { row, col };
+                state.status = 'action';
+                state.showActionPanel = true;
+                render();
+            }
+            return;
+        }
+    }
+
+
+    function handleRolledDieClick(e) {
+        if (state.status === 'rolling') return;
+        const dieElement = e.target.closest('.rolled-die');
+        if (!dieElement) return;
+        const index = parseInt(dieElement.dataset.index);
+
+        partialResetAfterAction(); 
+
+        state.selectedRollIndex = (state.selectedRollIndex === index) ? -1 : index;
+        if (state.selectedRollIndex !== -1) {
+            updateMessage('Select an empty square in your home rank to place the die.');
+        } else {
+            updateMessage('Select a die to act with, or choose a rolled die to place.');
+        }
+        render();
+    }
+
+    function handleActionPanelClick(e) {
+        const button = e.target.closest('button');
+        if (!button) return;
+        const action = button.dataset.action;
+        const initiator = state.inPlayDie;
+        
+        switch (action) {
+            case 'cancel':
+                partialResetAfterAction();
+                state.inPlayDie = null; 
+                updateMessage('Action canceled. Select a rolled die to place.');
+                break;
+            case 'move_in_play':
+                state.showActionPanel = false;
+                state.highlightedMoves = getValidInPlayMoves(initiator.row, initiator.col);
+                updateMessage('Select an adjacent square to move to.');
+                break;
+            case 'init_power_transfer':
+                state.showActionPanel = false;
+                state.status = 'power_select_target';
+                state.highlightedChain = findConnectedChain(initiator.row, initiator.col, true);
+                updateMessage('Select a die in the chain to empower.');
+                break;
+            case 'init_increase_value':
+                state.status = 'power_select_increment';
+                updateMessage('Choose how much to increase the value.');
+                break;
+            case 'execute_increment':
+                executePowerIncrement(parseInt(button.dataset.amount));
+                break;
+            case 'init_power_move':
+                state.showActionPanel = false;
+                state.status = 'power_select_move';
+                state.highlightedMoves = getPowerMoves(initiator, state.powerTarget);
+                updateMessage('Select a destination for the power move.');
+                break;
+        }
+        render();
+    }
+
+    function handleConfirmation(confirmed) {
+        const confirmationData = state.confirmation;
+        if (!confirmationData) return;
+        
+        const { type, from, to, isCapture } = confirmationData;
+        
+        if (confirmed) {
+            const initiatorDie = state.board[from.row][from.col];
+            state.board[from.row][from.col] = null;
+            state.perished[initiatorDie.player]++;
+            
+            const separator = isCapture ? 'x' : '-';
+
+            if (type === 'move') {
+                recordAction(`${coordsToAlgebraic(from)}${separator}${coordsToAlgebraic(to)}`);
+                const targetSquare = state.board[to.row][to.col];
+                if (targetSquare) { 
+                    state.boneyard[targetSquare.player]++; 
+                    state.board[to.row][to.col] = null;
+                }
+            } else if (type === 'power_increment') {
+                const { amount } = confirmationData;
+                recordAction(`${coordsToAlgebraic(to)}+${amount}`);
+                state.board[to.row][to.col].value = Math.min(6, state.board[to.row][to.col].value + amount);
+            } else if (type === 'power_move') {
+                const { destination } = confirmationData;
+                recordAction(`${coordsToAlgebraic(to)}${separator}${coordsToAlgebraic(destination)}`);
+                const targetDie = state.board[to.row][to.col];
+                const capturedDie = state.board[destination.row][destination.col];
+                if(capturedDie) state.boneyard[capturedDie.player]++;
+                state.board[destination.row][destination.col] = targetDie;
+                state.board[to.row][to.col] = null;
+            }
+            
+            updateMessage('A die gave its last breath!');
+            resetActionState();
+            
+            render(); 
+            if (checkForWin()) {
+                handleWin();
+                return;
+            }
+        } else {
+             updateMessage('Last breath action canceled.');
+        }
+        
+        state.confirmation = null;
+        state.status = 'action';
+        render();
+    }
+
+    // --- CORE GAME LOGIC ---
+
+    function resetFullTurnState() {
+        state.rolledDice = [];
+        state.selectedRollIndex = -1;
+        resetActionState();
+    }
+
+    function resetActionState() {
+        state.inPlayDie = null;
+        state.powerTarget = null;
+        state.highlightedChain = [];
+        state.highlightedMoves = [];
+        state.showActionPanel = false;
+    }
+
+    function partialResetAfterAction() {
+        state.powerTarget = null;
+        state.highlightedChain = [];
+        state.highlightedMoves = [];
+        state.showActionPanel = false;
+        state.status = 'action'; 
+    }
+
+    function updateMessage(text) {
+        dom.messageBox.textContent = text;
+    }
+
+    function handlePlaceDie(row, col) {
+        const homeRank = state.currentPlayer === 'white' ? 7 : 0;
+        if (row !== homeRank || state.board[row][col] !== null) {
+            updateMessage("Invalid placement. Must be on an empty square in your home rank.");
+            return false;
+        }
+        
+        const rolledValue = state.rolledDice[state.selectedRollIndex];
+        if (rolledValue < 2) {
+            updateMessage("Cannot place a 1. A die must have at least 1 value on the board.");
+            return false;
+        }
+
+        const valuePlaced = rolledValue - 1;
+        recordAction(`${coordsToAlgebraic({row, col})}.${valuePlaced}`);
+        
+        state.board[row][col] = { player: state.currentPlayer, value: valuePlaced };
+        state.inPlayDie = { row, col };
+        state.showActionPanel = true;
+        
+        state.boneyard[state.currentPlayer]--;
+        state.rolledDice.splice(state.selectedRollIndex, 1);
+        state.selectedRollIndex = -1;
+
+        render(); 
+
+        if (checkForWin()) {
+            handleWin();
+            return true;
+        }
+
+        updateMessage('Die placed. Act with it, place another die, or end your turn.');
+        render();
+        return true;
+    }
+
+    function executeMove(from, to) {
+        const movingDie = state.board[from.row][from.col];
+        const cost = 1;
+        const isCapture = !!state.board[to.row][to.col];
+
+        if (movingDie.value < cost) return;
+        if (movingDie.value === cost) {
+            state.status = 'confirming_last_breath';
+            state.confirmation = { type: 'move', from, to, isCapture };
+            staticDom.confirmationMessage.textContent = `This move will cost 1 value, causing your die to perish. Are you sure?`;
+            render();
+            return;
+        }
+        
+        const separator = isCapture ? 'x' : '-';
+        recordAction(`${coordsToAlgebraic(from)}${separator}${coordsToAlgebraic(to)}`);
+
+        if (isCapture) state.boneyard[state.board[to.row][to.col].player]++;
+
+        movingDie.value -= cost;
+        state.board[to.row][to.col] = movingDie;
+        state.board[from.row][from.col] = null;
+        
+        state.inPlayDie = { row: to.row, col: to.col };
+        
+        partialResetAfterAction();
+        state.showActionPanel = true;
+        
+        render(); 
+
+        if (checkForWin()) {
+            handleWin();
+            return;
+        }
+        
+        updateMessage('Move complete. Act again, place another die, or end turn.');
+        render();
+    }
+
+    function executePowerMove(initiatorPos, targetPos, destination) {
+        const initiatorDie = state.board[initiatorPos.row][initiatorPos.col];
+        const cost = destination.cost;
+        const isCapture = !!state.board[destination.row][destination.col];
+
+        if (initiatorDie.value < cost) return;
+
+        if (initiatorDie.value === cost) {
+            state.status = 'confirming_last_breath';
+            state.confirmation = { type: 'power_move', from: initiatorPos, to: targetPos, destination, isCapture };
+            staticDom.confirmationMessage.textContent = `This power move will cost ${cost} value, causing your die to perish. Are you sure?`;
+            render();
+            return;
+        }
+
+        const separator = isCapture ? 'x' : '-';
+        recordAction(`${coordsToAlgebraic(targetPos)}${separator}${coordsToAlgebraic(destination)}`);
+        
+        const targetDie = state.board[targetPos.row][targetPos.col];
+        if (isCapture) state.boneyard[state.board[destination.row][destination.col].player]++;
+
+        initiatorDie.value -= cost;
+        state.board[destination.row][destination.col] = targetDie;
+        state.board[targetPos.row][targetPos.col] = null;
+        
+        partialResetAfterAction();
+        state.showActionPanel = true;
+        if (initiatorDie.value < 1) {
+            state.inPlayDie = null;
+            state.showActionPanel = false;
+        }
+        
+        render(); 
+        if (checkForWin()) {
+            handleWin();
+            return;
+        }
+        
+        updateMessage('Power move complete. Act again, place another die, or end turn.');
+        render();
+    }
+    
+    function executePowerIncrement(amount) {
+        const initiatorDie = state.board[state.inPlayDie.row][state.inPlayDie.col];
+        const targetDie = state.board[state.powerTarget.row][state.powerTarget.col];
+        const cost = amount;
+
+        if (initiatorDie.value < cost || targetDie.value + amount > 6) {
+             updateMessage("Invalid increment amount.");
+             return;
+        };
+
+        if (initiatorDie.value === cost) {
+            state.status = 'confirming_last_breath';
+            state.confirmation = { type: 'power_increment', from: state.inPlayDie, to: state.powerTarget, amount: amount };
+            staticDom.confirmationMessage.textContent = `This power increment will cost ${cost} value, causing your die to perish. Are you sure?`;
+            render();
+            return;
+        }
+
+        recordAction(`${coordsToAlgebraic(state.powerTarget)}+${amount}`);
+
+        targetDie.value += amount;
+        initiatorDie.value -= cost;
+        
+        partialResetAfterAction();
+        state.showActionPanel = true;
+        if (initiatorDie.value < 1) {
+             state.inPlayDie = null;
+             state.showActionPanel = false;
+        }
+        
+        render(); 
+        if (checkForWin()) {
+            handleWin();
+            return;
+        }
+        
+        updateMessage('Value increased. Act again, place another die, or end turn.');
+        render();
+    }
+
+    // --- GAME RECORD LOGIC ---
+    function colToFile(c) { return 'abcdefgh'[c]; }
+    function rowToRank(r) { return '87654321'[r]; }
+    function coordsToAlgebraic({row, col}) {
+        return `${colToFile(col)}${rowToRank(row)}`;
+    }
+
+    function recordAction(notation) {
+        state.currentTurnMoves.push(notation);
+    }
+
+    function commitTurnToRecord() {
+        if (state.currentTurnMoves.length > 0) {
+            const moves = state.currentTurnMoves.join(', ');
+            if (state.currentPlayer === 'white') {
+                // Starting a new turn record for White's move
+                state.fullGameRecord.push({
+                    turn: state.turnNumber,
+                    white: moves,
+                    black: ''
+                });
+            } else { // Black's turn
+                // Find the last record entry to add Black's moves
+                const currentTurnRecord = state.fullGameRecord[state.fullGameRecord.length - 1];
+                if (currentTurnRecord && currentTurnRecord.turn === state.turnNumber) {
+                    currentTurnRecord.black = moves;
+                } else {
+                    // This handles the case where White made no moves in their turn half.
+                    state.fullGameRecord.push({
+                        turn: state.turnNumber,
+                        white: '',
+                        black: moves
+                    });
+                }
+            }
+        }
+        // Always clear moves for the next player's turn half
+        state.currentTurnMoves = [];
+    }
+
+    function showGameRecordModal() {
+        const formattedRecord = state.fullGameRecord.map(record => {
+            // Trim any trailing colon if black made no moves
+            return `${record.turn}. ${record.white || ''} : ${record.black || ''}`.replace(/\s*:\s*$/, '');
+        }).join('\n');
+        staticDom.gameRecordText.value = formattedRecord;
+        staticDom.gameRecordModal.classList.remove('hidden');
+    }
+    
+    function getValidInPlayMoves(row, col, board = state.board) {
+        const die = board[row][col];
+        if (!die || die.value < 1) return [];
+        const moves = [];
+        const opponent = die.player === 'white' ? 'black' : 'white';
+
+        for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+                if (dr === 0 && dc === 0) continue;
+                
+                const newRow = row + dr;
+                const newCol = col + dc;
+
+                if (newRow < 0 || newRow >= 8 || newCol < 0 || newCol >= 8) continue;
+                
+                const target = board[newRow][newCol];
+                const cost = 1;
+
+                if (!target) {
+                    moves.push({ row: newRow, col: newCol, type: 'move', cost: cost });
+                } else {
+                    if (target.player === opponent && die.value >= target.value) {
+                        moves.push({ row: newRow, col: newCol, type: 'capture', cost: cost });
+                    }
+                }
+            }
+        }
+        return moves;
+    }
+
+    function getPowerMoves(initiatorPos, targetPos, board = state.board) {
+        const initiatorDie = state.board[initiatorPos.row][initiatorPos.col];
+        const targetDie = state.board[targetPos.row][targetPos.col];
+        if (!initiatorDie || !targetDie) return [];
+
+        const maxPower = initiatorDie.value;
+        if (maxPower < 1) return [];
+
+        const moves = [];
+        const opponent = initiatorDie.player === 'white' ? 'black' : 'white';
+        const directions = [ { r: -1, c: 0 }, { r: 1, c: 0 }, { r: 0, c: -1 }, { r: 0, c: 1 }, { r: -1, c: -1 }, { r: -1, c: 1 }, { r: 1, c: -1 }, { r: 1, c: 1 } ];
+
+        for (const dir of directions) {
+            for (let dist = 1; dist <= maxPower; dist++) {
+                const newRow = targetPos.row + dir.r * dist;
+                const newCol = targetPos.col + dir.c * dist;
+                
+                if (newRow < 0 || newRow >= 8 || newCol < 0 || newCol >= 8) break;
+
+                const destinationSquare = board[newRow][newCol];
+                const cost = dist;
+
+                if (!destinationSquare) {
+                    moves.push({ row: newRow, col: newCol, type: 'move', cost: cost });
+                } else {
+                    if (destinationSquare.player === opponent) {
+                        if (!(destinationSquare.value === 6 && targetDie.value !== 6) && targetDie.value >= destinationSquare.value) {
+                            moves.push({ row: newRow, col: newCol, type: 'capture', cost: cost });
+                        }
+                    }
+                    break; 
+                }
+            }
+        }
+        return moves;
+    }
+    
+    function findConnectedChain(startRow, startCol, includeGrey = false, board = state.board) {
+        const chain = [];
+        const startDie = board[startRow][startCol];
+        if (!startDie) return [];
+
+        const queue = [{ row: startRow, col: startCol }];
+        const visited = new Set([`${startRow},${startCol}`]);
+        const player = startDie.player;
+
+        while (queue.length > 0) {
+            const { row, col } = queue.shift();
+            chain.push({ row, col });
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    const newRow = row + dr;
+                    const newCol = col + dc;
+                    const key = `${newRow},${newCol}`;
+                    if (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8 && !visited.has(key)) {
+                        const neighbor = board[newRow][newCol];
+                        if (neighbor && (neighbor.player === player || (includeGrey && neighbor.player === 'grey'))) {
+                            visited.add(key);
+                            queue.push({ row: newRow, col: newCol });
+                        }
+                    }
+                }
+            }
+        }
+        return chain;
+    }
+
+    function hasWinningChain(board, player) {
+        const homeRank = player === 'white' ? 7 : 0;
+        const targetRank = player === 'white' ? 0 : 7;
+        const startingNodes = [];
+        for (let c = 0; c < 8; c++) {
+            const die = board[homeRank][c];
+            if (die && (die.player === player || die.player === 'grey')) {
+                startingNodes.push({ row: homeRank, col: c });
+            }
+        }
+        if (startingNodes.length === 0) return false;
+        
+        const queue = [...startingNodes];
+        const visited = new Set(startingNodes.map(n => `${n.row},${n.col}`));
+        
+        while (queue.length > 0) {
+            const { row, col } = queue.shift();
+            if (row === targetRank) return true;
+
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    const newRow = row + dr;
+                    const newCol = col + dc;
+                    const key = `${newRow},${newCol}`;
+                    if (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8 && !visited.has(key)) {
+                        const neighbor = board[newRow][newCol];
+                        if (neighbor && (neighbor.player === player || neighbor.player === 'grey')) {
+                            visited.add(key);
+                            queue.push({ row: newRow, col: newCol });
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    function checkForWin(board = state.board, player = state.currentPlayer) {
+        return hasWinningChain(board, player);
+    }
+    
+    function handleWin() {
+        state.status = 'gameOver';
+        state.winner = state.currentPlayer;
+        updateMessage(`${state.winner.charAt(0).toUpperCase() + state.winner.slice(1)} wins!`);
+        commitTurnToRecord();
+        render(); 
+        showGameRecordModal();
+    }
+
+
+    function calculateWorkScores(board = state.board, player = state.currentPlayer) {
+        let p = 0, g = 0;
+        const isPlayerWhite = player === 'white';
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const die = board[r][c];
+                if (!die) continue;
+                if (die.player === player) {
+                    p += 1 + (die.value - 1) + (isPlayerWhite ? (7 - r) : r);
+                } else if (die.player === 'grey') {
+                    g += (die.value - 1);
+                    let rankScore;
+                    if (isPlayerWhite) {
+                        rankScore = (r <= 3) ? (3 - r + 1) : -(r - 4 + 1);
+                    } else {
+                        rankScore = (r >= 4) ? (r - 4 + 1) : -(3 - r + 1);
+                    }
+                    g += rankScore;
+                }
+            }
+        }
+        return { p, g, q: p + g };
+    }
+
+    // --- RENDER FUNCTIONS ---
+
+    function createDieElement(value, player) {
+        const dieElement = document.createElement('div');
+        const faceElement = document.createElement('div');
+
+        dieElement.className = `die flex items-center justify-center die-${player}`;
+        faceElement.className = `die-face face-${value}`;
+        
+        let dotsHTML = '';
+        for (let i = 0; i < value; i++) {
+            dotsHTML += `<span class="dot"></span>`;
+        }
+        faceElement.innerHTML = dotsHTML;
+
+        dieElement.appendChild(faceElement);
+        return dieElement;
+    }
+
+    function render() {
+        renderBoardLabels();
+        renderBoard();
+        renderPlayerInfo();
+        renderRolledDice();
+        renderControls();
+        renderActionPanel();
+        renderModal();
+        renderWorkScores();
+        adjustPanelHeight();
+    }
+
+    function renderBoardLabels() {
+        const isBlacksTurn = state.currentPlayer === 'black';
+        const fileLabels = document.getElementById('file-labels');
+        const rankLabels = document.getElementById('rank-labels');
+        fileLabels.innerHTML = '';
+        rankLabels.innerHTML = '';
+
+        const files = isBlacksTurn ? 'HGFEDCBA'.split('') : 'abcdefgh'.split('');
+        const ranks = isBlacksTurn ? '12345678'.split('') : '87654321'.split('');
+
+        files.forEach(f => fileLabels.innerHTML += `<div class="w-[calc(3rem*var(--board-scale))] text-center">${f}</div>`);
+        ranks.forEach(r => rankLabels.innerHTML += `<div class="h-[calc(3rem*var(--board-scale))] flex items-center justify-center">${r}</div>`);
+    }
+
+    function renderBoard() {
+        const isBlacksTurn = state.currentPlayer === 'black';
+        const theme = uiConfig.colorThemes.find(t => t.name === uiConfig.colorTheme);
+
+        dom.board.querySelectorAll('.in-play-die, .power-target, .in-chain').forEach(el => el.classList.remove('in-play-die', 'power-target', 'in-chain'));
+        
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const dieData = state.board[r][c];
+                
+                const displayRow = isBlacksTurn ? 7 - r : r;
+                const displayCol = isBlacksTurn ? 7 - c : c;
+                const squareElement = dom.board.children[displayRow * 8 + displayCol];
+
+                // Update colors
+                squareElement.classList.remove('bg-red-200', 'bg-red-500', 'bg-orange-200', 'bg-orange-500', 'bg-yellow-200', 'bg-yellow-500', 'bg-emerald-200', 'bg-emerald-500', 'bg-blue-200', 'bg-blue-500', 'bg-indigo-200', 'bg-indigo-500', 'bg-violet-200', 'bg-violet-500');
+                const bgColor = (r + c) % 2 === 0 ? theme.light : theme.dark;
+                squareElement.classList.add(bgColor);
+
+
+                squareElement.innerHTML = '';
+                if (dieData) {
+                    squareElement.appendChild(createDieElement(dieData.value, dieData.player));
+                }
+            }
+        }
+        
+        const applyHighlight = (pos, className) => {
+            if (!pos) return;
+            const displayRow = isBlacksTurn ? 7 - pos.row : pos.row;
+            const displayCol = isBlacksTurn ? 7 - pos.col : pos.col;
+            const square = dom.board.children[displayRow * 8 + displayCol];
+            if (square) square.classList.add(className);
+        };
+
+        applyHighlight(state.inPlayDie, 'in-play-die');
+        applyHighlight(state.powerTarget, 'power-target');
+        state.highlightedChain.forEach(pos => applyHighlight(pos, 'in-chain'));
+        
+        state.highlightedMoves.forEach(m => {
+            const displayRow = isBlacksTurn ? 7 - m.row : m.row;
+            const displayCol = isBlacksTurn ? 7 - m.col : m.col;
+            const square = dom.board.children[displayRow * 8 + displayCol];
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'move-indicator-wrapper';
+            const indicator = document.createElement('div');
+            indicator.className = `move-indicator ${m.type === 'capture' ? 'capture-move-indicator' : 'valid-move-indicator'}`;
+            wrapper.appendChild(indicator);
+            if (square) square.appendChild(wrapper);
+        });
+    }
+
+    function renderPlayerInfo() {
+        const isBlacksTurn = state.currentPlayer === 'black';
+
+        const whiteHTML = `<h3 class="text-xl font-semibold">White Player</h3><p class="text-gray-300">Boneyard: <span id="white-boneyard">${state.boneyard.white}</span></p><p class="text-gray-400">Perished: <span id="white-perished">${state.perished.white}</span></p>`;
+        const blackHTML = `<h3 class="text-xl font-semibold">Black Player</h3><p class="text-gray-300">Boneyard: <span id="black-boneyard">${state.boneyard.black}</span></p><p class="text-gray-400">Perished: <span id="black-perished">${state.perished.black}</span></p>`;
+
+        // Current player is on TOP, opponent on BOTTOM
+        if (isBlacksTurn) {
+            dom.topPlayerPanel.innerHTML = blackHTML;
+            dom.bottomPlayerPanel.innerHTML = whiteHTML;
+        } else {
+            dom.topPlayerPanel.innerHTML = whiteHTML;
+            dom.bottomPlayerPanel.innerHTML = blackHTML;
+        }
+
+        dom.topPlayerPanel.classList.add('border-yellow-300');
+        dom.topPlayerPanel.classList.remove('border-gray-700');
+        dom.bottomPlayerPanel.classList.add('border-gray-700');
+        dom.bottomPlayerPanel.classList.remove('border-yellow-300');
+    }
+
+    function renderRolledDice() {
+        const container = dom.rolledDiceContainer;
+        container.innerHTML = '';
+        if (state.rolledDice.length === 0 && state.status !== 'rolling') {
+            container.innerHTML = '<p class="text-gray-500">No dice remaining</p>';
+            return;
+        }
+        if (state.rolledDice.length === 0) {
+            container.innerHTML = '<p class="text-gray-500">Roll dice to begin</p>';
+            return;
+        }
+        state.rolledDice.forEach((value, index) => {
+            const dieElement = createDieElement(value, state.currentPlayer);
+            dieElement.dataset.index = index;
+            dieElement.classList.add('rolled-die', 'cursor-pointer');
+            if (index === state.selectedRollIndex) dieElement.classList.add('selected-roll');
+            container.appendChild(dieElement);
+        });
+    }
+
+    function renderControls() {
+        const disableButtons = state.status === 'gameOver' || state.status === 'confirming_last_breath';
+        dom.rollButton.disabled = disableButtons || state.status !== 'rolling';
+        dom.endTurnButton.disabled = disableButtons || state.status === 'rolling';
+    }
+    
+    function renderModal() {
+        staticDom.confirmationModal.classList.toggle('hidden', state.status !== 'confirming_last_breath');
+    }
+    
+    function renderWorkScores() {
+        const scores = calculateWorkScores(state.board, state.currentPlayer);
+        dom.qScore.textContent = scores.q;
+        dom.pScore.textContent = scores.p;
+        dom.gScore.textContent = scores.g;
+    }
+
+    function renderActionPanel() {
+        dom.actionPanel.innerHTML = '';
+        dom.actionPanel.classList.add('hidden');
+        const initiator = state.inPlayDie ? state.board[state.inPlayDie.row][state.inPlayDie.col] : null;
+        const target = state.powerTarget ? state.board[state.powerTarget.row][state.powerTarget.col] : null;
+        let content = '';
+
+        if (!state.showActionPanel) return;
+
+        if (state.status === 'power_select_increment') {
+            const powerDie = state.board[state.inPlayDie.row][state.inPlayDie.col];
+            const targetDie = state.board[state.powerTarget.row][state.powerTarget.col];
+            content += `<h4 class="text-center font-bold mb-2">Select Increment</h4>`;
+            const maxIncrement = Math.min(powerDie.value, 6 - targetDie.value);
+            for (let i = 1; i <= maxIncrement; i++) {
+                content += `<button data-action="execute_increment" data-amount="${i}" class="bg-sky-500 p-2 rounded w-full mb-2 hover:bg-sky-600">+${i} (Cost ${i})</button>`;
+            }
+        } else if (state.inPlayDie) {
+            if (!state.powerTarget) {
+                content += `<h4 class="text-center font-bold mb-2">In-Play Die Actions</h4>`;
+                content += `<button data-action="move_in_play" class="bg-green-600 p-2 rounded w-full mb-2 hover:bg-green-700 disabled:bg-gray-500" ${!initiator || initiator.value < 1 ? 'disabled' : ''}>Move (Cost 1)</button>`;
+                const canTransfer = initiator && initiator.value >= 1;
+                content += `<button data-action="init_power_transfer" class="bg-purple-600 p-2 rounded w-full mb-2 hover:bg-purple-700 disabled:bg-gray-500" ${!canTransfer ? 'disabled' : ''}>Transfer Power</button>`;
+            } else {
+                const powerDie = state.board[state.inPlayDie.row][state.inPlayDie.col];
+                content += `<h4 class="text-center font-bold mb-2">Power Target Actions</h4>`;
+                content += `<button data-action="init_increase_value" class="bg-sky-500 p-2 rounded w-full mb-2 hover:bg-sky-600 disabled:bg-gray-500" ${powerDie.value < 1 || target.value >= 6 ? 'disabled' : ''}>Increase Value</button>`;
+                content += `<button data-action="init_power_move" class="bg-amber-500 p-2 rounded w-full mb-2 hover:bg-amber-600 disabled:bg-gray-500" ${powerDie.value < 1 ? 'disabled' : ''}>Move Die</button>`;
+            }
+        }
+
+        if (content) {
+            content += `<button data-action="cancel" class="bg-gray-500 mt-2 p-2 rounded w-full hover:bg-gray-600">Cancel</button>`;
+            dom.actionPanel.innerHTML = content;
+            dom.actionPanel.classList.remove('hidden');
+        }
+    }
+
+    // --- MAIN ---
+    function init() {
+        staticDom.newGameModal.classList.add('flex', 'flex-col', 'items-center', 'justify-center', 'absolute', 'inset-0');
+        
+        staticDom.startGameButton.addEventListener('click', () => initGame());
+        staticDom.confirmOk.addEventListener('click', () => handleConfirmation(true));
+        staticDom.confirmCancel.addEventListener('click', () => handleConfirmation(false));
+
+        staticDom.rulesButton.addEventListener('click', () => {
+            staticDom.newGameModal.classList.add('hidden');
+            staticDom.rulesModal.classList.remove('hidden');
+        });
+
+        staticDom.closeRulesButton.addEventListener('click', () => {
+            staticDom.rulesModal.classList.add('hidden');
+            staticDom.newGameModal.classList.remove('hidden');
+        });
+
+        staticDom.closeRecordButton.addEventListener('click', () => {
+            staticDom.gameRecordModal.classList.add('hidden');
+        });
+    }
+
+    init();
+});
+</script>
+</body>
+</html>
